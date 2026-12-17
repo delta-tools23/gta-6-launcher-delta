@@ -226,7 +226,15 @@ Get-ChildItem $shOut -File | Where-Object {
 if ($shCount -eq 0) { throw "Derlenen shader bulunamadi: $shOut" }
 $ZipOut = Join-Path $PaketDir 'tequila-win64.zip'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory($Stage, $ZipOut, [IO.Compression.CompressionLevel]::Optimal, $false)
+# Girdi adlari '/' ile yazilir (PowerShell 5'in CreateFromDirectory'si '\' kullanir)
+Add-Type -AssemblyName System.IO.Compression
+$za = [IO.Compression.ZipFile]::Open($ZipOut, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    Get-ChildItem $Stage -File -Recurse | ForEach-Object {
+        $rel = $_.FullName.Substring($Stage.Length + 1).Replace('\', '/')
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $_.FullName, $rel, [IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally { $za.Dispose() }
 $hash = (Get-FileHash -Algorithm SHA256 $ZipOut).Hash.ToLowerInvariant()
 Set-Content -Encoding ASCII (Join-Path $PaketDir 'SHA256SUMS.txt') "$hash  tequila-win64.zip"
 Remove-Item $Stage -Recurse -Force
